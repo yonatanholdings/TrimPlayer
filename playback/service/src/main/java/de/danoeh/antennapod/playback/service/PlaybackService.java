@@ -774,21 +774,38 @@ public class PlaybackService extends MediaBrowserServiceCompat {
      * ads only our copy has; until then auto-skip stays off and we ask again.
      */
     private void trimRequestCopySegments(de.danoeh.antennapod.model.feed.FeedMedia fm, int playerDurMs, int attempt) {
-        if (fm.localFileAvailable() || fm.getStreamUrl() == null || playerDurMs <= 0) {
-            return; // a downloaded file has no resolved variant URL to hand the server
+        if (fm.getStreamUrl() == null || playerDurMs <= 0) {
+            return;
         }
         final String streamUrl = fm.getStreamUrl();
+        if (fm.localFileAvailable()) {
+            // A downloaded file: the link its bytes came from was recorded at download time,
+            // and the map was asked for then, while the link still worked (see
+            // EpisodeDownloadWorker#trimPremapDownloadedCopy). Send the length recorded with it
+            // so the server finds that map. Until 2026-11-29 a downloaded episode just stayed
+            // un-skipped: 60% of played episodes differed from the analysed copy.
+            de.danoeh.antennapod.storage.preferences.UserPreferences.TrimDownloadedCopy dl =
+                    de.danoeh.antennapod.storage.preferences.UserPreferences.getTrimDownloadedCopy(fm.getId());
+            if (dl == null) {
+                de.danoeh.antennapod.storage.preferences.TrimPlaybackLog.log(this,
+                        "copy-map unavailable: download has no recorded copy link ep=" + fm.getEpisodeTitle());
+                return;
+            }
+            copyUrlStream = streamUrl;
+            copyUrl = dl.url;
+            sendCopySegmentsRequest(fm, dl.durationMs, attempt, dl.url);
+            return;
+        }
         if (attempt > 0 && streamUrl.equals(copyUrlStream)) {
             sendCopySegmentsRequest(fm, playerDurMs, attempt, copyUrl);
             return;
         }
         android.net.Uri resolved = androidx.media3.datasource.cache.ContentMetadata.getRedirectedUri(
                 de.danoeh.antennapod.playback.service.trim.StreamingCache.getInstance(this).getContentMetadata(streamUrl));
-        if (resolved == null || !"https".equals(resolved.getScheme())) {
-            de.danoeh.antennapod.storage.preferences.TrimPlaybackLog.log(this, "copy-map unavailable: no resolved https URL ep=" + fm.getEpisodeTitle());
-            return;
-        }
-        resolveFreshCopyUrl(fm, playerDurMs, resolved.toString());
+        // No redirect in the stream cache's metadata is not "no copy link": ask the host where
+        // the stream goes now (resolveFreshCopyUrl), which gives this region's variant too.
+        resolveFreshCopyUrl(fm, playerDurMs,
+                resolved != null && "https".equals(resolved.getScheme()) ? resolved.toString() : null);
     }
 
     /** The variant URL sent with this stream's copy-map requests (see resolveFreshCopyUrl). */
@@ -829,6 +846,11 @@ public class PlaybackService extends MediaBrowserServiceCompat {
     }
 
     private void useCopyUrl(de.danoeh.antennapod.model.feed.FeedMedia fm, int playerDurMs, String url) {
+        if (url == null) {
+            de.danoeh.antennapod.storage.preferences.TrimPlaybackLog.log(this,
+                    "copy-map unavailable: no resolved https URL ep=" + fm.getEpisodeTitle());
+            return;
+        }
         trimPollHandler.post(() -> {
             copyUrlStream = fm.getStreamUrl();
             copyUrl = url;
@@ -858,7 +880,13 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                         de.danoeh.antennapod.playback.service.trim.TrimClient.EpisodeSegmentsResponse body = response.isSuccessful() ? response.body() : null;
                         if (body != null && Boolean.TRUE.equals(body.copy_mapped) && body.segments != null) {
                             currentSegments = body.segments;
-                            trimServerDurationSec = body.duration;
+                            // A downloaded file IS the mapped copy; its length was measured by the
+                            // download (MediaMetadataRetriever), which can differ by a little from
+                            // the player's. Judge the next copy check by the player's own length so
+                            // a small disagreement can't flip auto-skip off again and re-request.
+                            int playerNow = getDuration();
+                            trimServerDurationSec = fm.localFileAvailable() && playerNow > 0
+                                    ? Double.valueOf(playerNow / 1000.0) : body.duration;
                             trimServerMinDurationSec = null;
                             trimCopyMismatch = false;
                             skippedSegmentIndices.clear();

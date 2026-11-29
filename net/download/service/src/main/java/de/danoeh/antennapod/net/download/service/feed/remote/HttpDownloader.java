@@ -129,6 +129,7 @@ public class HttpDownloader extends Downloader {
                         contentRangeHeader.indexOf("-"));
                 request.setSoFar(Long.parseLong(start));
                 Log.d(TAG, "Starting download at position " + request.getSoFar());
+                copyUrl = null; // the earlier bytes may be another stitch of the episode
 
                 out = new RandomAccessFile(destination, "rw");
                 out.seek(request.getSoFar());
@@ -139,6 +140,8 @@ public class HttpDownloader extends Downloader {
                     throw new IOException("Unable to recreate partially downloaded file");
                 }
                 out = new RandomAccessFile(destination, "rw");
+                okhttp3.HttpUrl served = response.request().url();
+                copyUrl = served.isHttps() ? served.toString() : null;
             }
 
             byte[] buffer = new byte[BUFFER_SIZE];

@@ -20,6 +20,7 @@ import androidx.work.WorkerParameters;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import de.danoeh.antennapod.net.common.TrimPrefetcher;
+import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.net.download.service.R;
 import de.danoeh.antennapod.net.download.service.feed.remote.DefaultDownloaderFactory;
 import de.danoeh.antennapod.net.download.service.feed.remote.Downloader;
@@ -195,6 +196,7 @@ public class EpisodeDownloadWorker extends Worker {
             DBWriter.addDownloadStatus(handler.getUpdatedStatus());
             DownloadAnnouncer.announceCompleted(getApplicationContext(), request.getTitle());
             trimPrefetch(media);
+            trimPremapDownloadedCopy(media, downloader.copyUrl, request.getDestination());
             return Result.success();
         }
 
@@ -231,6 +233,40 @@ public class EpisodeDownloadWorker extends Worker {
             TrimPrefetcher.prefetchAnalyze(rssUrl, episodeUrl, guid);
         } catch (Throwable t) {
             Log.w(TAG, "Trim prefetch failed", t);
+        }
+    }
+
+    /**
+     * Remember which copy the downloaded file is and let TrimBrain align it now, while the
+     * link it came from still works. Without this a downloaded episode on a dynamic-ad-insertion
+     * feed (most of them: 2026-11-29, 60% of played episodes differed from the analysed copy by
+     * >10 s) turns auto-skip off on a copy mismatch and has no way to ask for a map, because the
+     * player only knows the local file. PlaybackService#trimRequestCopySegments reads it back.
+     */
+    private void trimPremapDownloadedCopy(FeedMedia media, String copyUrl, String path) {
+        try {
+            if (media == null) {
+                return;
+            }
+            int durationMs = 0;
+            if (copyUrl != null) {
+                try (de.danoeh.antennapod.model.MediaMetadataRetrieverCompat mmr =
+                             new de.danoeh.antennapod.model.MediaMetadataRetrieverCompat()) {
+                    mmr.setDataSource(path);
+                    String d = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    durationMs = d == null ? 0 : Integer.parseInt(d);
+                } catch (Exception e) {
+                    durationMs = 0;
+                }
+            }
+            // Also forgets the copy of an earlier download of this media when this one has none.
+            UserPreferences.setTrimDownloadedCopy(media.getId(), durationMs > 0 ? copyUrl : null, durationMs);
+            if (durationMs > 0) {
+                String guid = media.getItem() != null ? media.getItem().getItemIdentifier() : null;
+                TrimPrefetcher.premapDownloadedCopy(media.getDownloadUrl(), guid, copyUrl, durationMs);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Trim downloaded-copy premap failed", t);
         }
     }
 

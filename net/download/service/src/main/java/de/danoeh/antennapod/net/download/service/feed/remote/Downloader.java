@@ -18,6 +18,14 @@ public abstract class Downloader implements Callable<Downloader> {
     private volatile boolean finished;
     public volatile boolean cancelled;
     public String permanentRedirectUrl = null;
+    /**
+     * The https URL the saved file's bytes came from after every redirect, or null. Set only when
+     * the whole file came from that one response (not a resumed download, which can splice two
+     * differently stitched copies). Dynamic-ad-insertion hosts redirect to a signed variant link
+     * that serves byte-identical audio to the server for a while, so it lets TrimBrain align the
+     * listener's own copy. See EpisodeDownloadWorker#trimPremapDownloadedCopy.
+     */
+    public String copyUrl = null;
 
     @NonNull
     final DownloadRequest request;

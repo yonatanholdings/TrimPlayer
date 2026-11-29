@@ -151,6 +151,52 @@ public final class TrimPrefetcher {
         });
     }
 
+    /**
+     * Ask TrimBrain to align a just-downloaded file's copy while its link is still fresh.
+     *
+     * <p>Dynamic-ad-insertion hosts redirect each listener to a signed variant link (megaphone,
+     * simplecast, Triton, acast) that serves the server the very same bytes -- but only for a
+     * while (megaphone's expire after ~2 h), and a downloaded episode is often played days
+     * later. Sent the file's length and that link now, the server compares the length with
+     * its own copy and, when they differ, queues an alignment, so the map is ready before
+     * play. Sent WITHOUT X-Client-Id on purpose: a download is not a play, and the server
+     * counts a trimmed episode (the activated-install metric) only for requests carrying it.
+     */
+    public static void premapDownloadedCopy(String episodeUrl, String episodeGuid, String copyUrl,
+                                            int durationMs) {
+        if (episodeUrl == null || episodeUrl.isEmpty() || copyUrl == null || durationMs <= 0) {
+            return;
+        }
+        String baseUrl = UserPreferences.getTrimServerUrl();
+        if (baseUrl == null || baseUrl.isEmpty()) {
+            return;
+        }
+        okhttp3.HttpUrl base = okhttp3.HttpUrl.parse(baseUrl + "segments");
+        if (base == null) {
+            return;
+        }
+        okhttp3.HttpUrl.Builder url = base.newBuilder()
+                .addQueryParameter("episode_url", episodeUrl)
+                .addQueryParameter("client_duration", String.valueOf(durationMs / 1000.0))
+                .addQueryParameter("copy_url", copyUrl);
+        if (episodeGuid != null) {
+            url.addQueryParameter("episode_guid", episodeGuid);
+        }
+        Request request = new Request.Builder().url(url.build()).get().build();
+        client.newCall(request).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                Log.d(TAG, "Downloaded-copy premap failed for " + episodeUrl + ": " + e.getMessage());
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) {
+                Log.d(TAG, "Downloaded-copy premap " + episodeUrl + " -> " + response.code());
+                response.close();
+            }
+        });
+    }
+
     public static void prefetchAnalyze(String rssUrl, String episodeUrl, String episodeGuid) {
         if (rssUrl == null || rssUrl.isEmpty() || episodeUrl == null || episodeUrl.isEmpty()) {
             return;

@@ -1277,6 +1277,75 @@ public abstract class UserPreferences {
         prefs.edit().putLong(PREF_TRIM_LAST_UPLOADED_SKIP_EVENT_ID, id).apply();
     }
 
+    // The copy each downloaded episode file is: the https link its bytes came from and the
+    // file's length. A dynamic-ad-insertion host stitches a different ad load per listener and
+    // per week, so the server's segment times usually don't fit a downloaded file, and only this
+    // link lets TrimBrain align them to it (measured 2026-11-29: 10 of 10 such links served the
+    // same bytes to Israel and us-east). Keyed by FeedMedia id; JSON {id: {u, d, t}}.
+    public static final String PREF_TRIM_DOWNLOADED_COPIES = "prefTrimDownloadedCopies";
+    private static final int TRIM_DOWNLOADED_COPIES_MAX = 300;
+
+    /** A downloaded file's copy: the link it came from and its length. */
+    public static final class TrimDownloadedCopy {
+        public final String url;
+        public final int durationMs;
+
+        public TrimDownloadedCopy(String url, int durationMs) {
+            this.url = url;
+            this.durationMs = durationMs;
+        }
+    }
+
+    /** Remember (or, with a null url, forget) which copy a media's downloaded file is. */
+    public static synchronized void setTrimDownloadedCopy(long mediaId, @Nullable String url, int durationMs) {
+        try {
+            org.json.JSONObject all = new org.json.JSONObject(prefs.getString(PREF_TRIM_DOWNLOADED_COPIES, "{}"));
+            String key = String.valueOf(mediaId);
+            if (url == null || durationMs <= 0) {
+                all.remove(key);
+            } else {
+                org.json.JSONObject one = new org.json.JSONObject();
+                one.put("u", url);
+                one.put("d", durationMs);
+                one.put("t", System.currentTimeMillis());
+                all.put(key, one);
+            }
+            while (all.length() > TRIM_DOWNLOADED_COPIES_MAX) {
+                String oldest = null;
+                long oldestT = Long.MAX_VALUE;
+                java.util.Iterator<String> keys = all.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    org.json.JSONObject o = all.optJSONObject(k);
+                    long t = o == null ? 0 : o.optLong("t", 0);
+                    if (t < oldestT) {
+                        oldestT = t;
+                        oldest = k;
+                    }
+                }
+                all.remove(oldest);
+            }
+            prefs.edit().putString(PREF_TRIM_DOWNLOADED_COPIES, all.toString()).apply();
+        } catch (org.json.JSONException e) {
+            prefs.edit().remove(PREF_TRIM_DOWNLOADED_COPIES).apply();
+        }
+    }
+
+    /** Which copy a media's downloaded file is, or null when unknown. */
+    @Nullable
+    public static synchronized TrimDownloadedCopy getTrimDownloadedCopy(long mediaId) {
+        try {
+            org.json.JSONObject all = new org.json.JSONObject(prefs.getString(PREF_TRIM_DOWNLOADED_COPIES, "{}"));
+            org.json.JSONObject one = all.optJSONObject(String.valueOf(mediaId));
+            if (one == null || one.optString("u", "").isEmpty() || one.optInt("d", 0) <= 0) {
+                return null;
+            }
+            return new TrimDownloadedCopy(one.getString("u"), one.getInt("d"));
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
     // Cached count of unread admin replies across all in-app feedback threads.
     // Refreshed by TrimFeedbackClient.fetchThreads* whenever the report screen
     // opens or the upload worker piggybacks a poll; drives the Settings badge.
