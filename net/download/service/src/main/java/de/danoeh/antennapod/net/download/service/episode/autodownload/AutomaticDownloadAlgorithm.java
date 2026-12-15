@@ -13,6 +13,7 @@ import java.util.List;
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
+import de.danoeh.antennapod.model.feed.SortOrder;
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
@@ -24,6 +25,12 @@ import de.danoeh.antennapod.net.common.NetworkUtils;
  */
 public class AutomaticDownloadAlgorithm {
     private static final String TAG = "DownloadAlgorithm";
+    /**
+     * Bounds the arrivals read per run. The episode cache size caps what is
+     * actually downloaded; this only keeps a long-unvisited watermark from
+     * loading thousands of rows (most of them filtered out per feed).
+     */
+    static final int MAX_ARRIVAL_CANDIDATES = 500;
 
     /**
      * Looks for undownloaded episodes in the queue or list of new items and request a download if
@@ -49,7 +56,7 @@ public class AutomaticDownloadAlgorithm {
 
                 Log.d(TAG, "Performing auto-dl of undownloaded episodes");
 
-                final List<FeedItem> candidates = selectPlaylistCandidates(
+                final List<FeedItem> candidates = selectCandidates(
                         UserPreferences.isEnableAutodownloadQueue());
 
                 int autoDownloadableEpisodes = candidates.size();
@@ -82,15 +89,25 @@ public class AutomaticDownloadAlgorithm {
 
     /**
      * Inbox-deprecation policy: auto-download candidates come from PLAYLIST
-     * membership, not the removed NEW flag. Order = download priority: the
-     * queue / Up Next first (it is what plays next), then every other playlist
-     * in listing order, items in play order. Per-feed auto-download settings
-     * and episode filters still apply; already-downloaded, media-less, and
-     * local-feed items are skipped. Package-visible for unit tests.
+     * membership and from NEW ARRIVALS, not the removed NEW flag. Order =
+     * download priority: the queue / Up Next first (it is what plays next),
+     * then every other playlist in listing order, items in play order, then
+     * new arrivals newest first. Per-feed auto-download settings and episode
+     * filters still apply; already-downloaded, media-less, and local-feed
+     * items are skipped. Package-visible for unit tests.
+     *
+     * <p>New arrivals (published after the "seen" watermark, unplayed, in no
+     * playlist) are what the Inbox used to hold, and the Inbox was what
+     * upstream auto-download fetched. Drawing only on playlists meant a show
+     * with auto-download switched on but no auto-add rule -- every show
+     * imported from another app, and every "Library only" subscription --
+     * never downloaded anything (feedback #33, 2026-12-12: "I can't get any
+     * of my podcasts to download automatically when a new release is
+     * present", a listener who switched from Podcast Addict).
      *
      * @param includeQueue honor the "include queue in auto download" setting
      */
-    static List<FeedItem> selectPlaylistCandidates(boolean includeQueue) {
+    static List<FeedItem> selectCandidates(boolean includeQueue) {
         List<FeedItem> candidates = new ArrayList<>();
         long defaultPlaylistId = DBReader.getDefaultPlaylistId();
         if (includeQueue) {
@@ -104,6 +121,14 @@ public class AutomaticDownloadAlgorithm {
                 if (!candidates.contains(item)) {
                     candidates.add(item);
                 }
+            }
+        }
+        List<FeedItem> arrivals = DBReader.getEpisodes(0, MAX_ARRIVAL_CANDIDATES,
+                new FeedItemFilter(FeedItemFilter.NEW_ARRIVALS, FeedItemFilter.NOT_DOWNLOADED),
+                SortOrder.DATE_NEW_OLD);
+        for (FeedItem item : arrivals) {
+            if (!candidates.contains(item)) {
+                candidates.add(item);
             }
         }
         Iterator<FeedItem> it = candidates.iterator();
