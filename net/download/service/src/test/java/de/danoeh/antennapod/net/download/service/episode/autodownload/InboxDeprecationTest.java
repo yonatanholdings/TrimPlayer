@@ -162,7 +162,9 @@ public class InboxDeprecationTest {
         assertEquals(items.get(2).getId(), withoutQueue.get(0).getId());
     }
 
-    /** Saves one feed of {@code numItems} UNPLAYED episodes, published from now on (daily). */
+    /**
+     * Saves one feed of {@code numItems} UNPLAYED episodes, published from now on (daily).
+     */
     private List<FeedItem> unplayedFeedItems(int numItems, FeedPreferences.AutoDownloadSetting setting)
             throws Exception {
         List<Feed> feeds = DbTestUtils.saveFeedlist(1, numItems, true);
@@ -195,7 +197,9 @@ public class InboxDeprecationTest {
         return false;
     }
 
-    /** Feedback #33: a show with auto-download on but no auto-add rule must still download. */
+    /**
+     * Feedback #33: a show with auto-download on but no auto-add rule must still download.
+     */
     @Test
     public void newArrivalOfAutoDownloadFeedIsACandidateWithoutAnyPlaylist() throws Exception {
         UserPreferences.setLastSeenPubDate(System.currentTimeMillis() - 60_000L);
@@ -211,7 +215,7 @@ public class InboxDeprecationTest {
     @Test
     public void arrivalFollowsTheGlobalSwitchWhenTheFeedDefersToIt() throws Exception {
         UserPreferences.setLastSeenPubDate(System.currentTimeMillis() - 60_000L);
-        List<FeedItem> items = unplayedFeedItems(1, FeedPreferences.AutoDownloadSetting.GLOBAL);
+        final List<FeedItem> items = unplayedFeedItems(1, FeedPreferences.AutoDownloadSetting.GLOBAL);
 
         setGlobalAutoDownload(false);
         assertTrue(AutomaticDownloadAlgorithm.selectCandidates(true).isEmpty());
@@ -261,7 +265,9 @@ public class InboxDeprecationTest {
         assertTrue(containsId(candidates, items.get(1).getId()));
     }
 
-    /** The default cleanup only reclaims PLAYED episodes, so a downloaded arrival stays. */
+    /**
+     * The default cleanup only reclaims PLAYED episodes, so a downloaded arrival stays.
+     */
     @Test
     public void downloadedArrivalIsNotReclaimedByTheDefaultCleanup() throws Exception {
         UserPreferences.setLastSeenPubDate(System.currentTimeMillis() - 60_000L);
