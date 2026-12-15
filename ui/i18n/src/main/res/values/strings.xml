@@ -226,6 +226,10 @@
         <item quantity="one">New episode</item>
         <item quantity="other">New episodes</item>
     </plurals>
+    <plurals name="new_episodes_count_short">
+        <item quantity="one">%d new episode</item>
+        <item quantity="other">%d new episodes</item>
+    </plurals>
     <string name="new_episode_notification_group_text">Your subscriptions have new episodes.</string>
 
     <!-- Actions on feeds -->
