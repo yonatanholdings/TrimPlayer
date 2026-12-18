@@ -1,0 +1,7 @@
+- Downloaded episodes get skips even when your copy has different ads
+- Automatic download fetches new episodes of your shows again
+- Episodes you add to Up Next play next, even after a run through one show
+- New-episode notifications name the episode
+- A new default speed applies to the next episode
+- Move all of Up Next to a new playlist, and back
+- A missing episode file skips to the next one in seconds
