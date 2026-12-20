@@ -498,6 +498,8 @@
     <string name="button_action_skip_episode">Skip episode</string>
     <string name="button_action_restart_episode">Restart episode</string>
     <string name="pref_followQueue_sum">Jump to next queue item when playback completes</string>
+    <string name="pref_continue_with_show_title">Continue with the show</string>
+    <string name="pref_continue_with_show_sum">When Up Next is finished, play the next episode of the show you were listening to. Off: stop.</string>
     <string name="pref_auto_delete_playback_sum">Delete episode when playback completes</string>
     <string name="pref_auto_delete_playback_title">Delete after playing</string>
     <string name="pref_auto_delete_title">Automatic deletion</string>

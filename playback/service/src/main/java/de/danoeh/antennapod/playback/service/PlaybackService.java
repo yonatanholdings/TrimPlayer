@@ -2287,7 +2287,8 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.Pick pick =
                 de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.pick(item,
                         PlaybackPreferences.getActivePlaylistId(), PlaybackPreferences.NO_ACTIVE_PLAYLIST,
-                        PlaybackPreferences.getFeedRunItemId(), DB_NEXT_LOOKUP);
+                        PlaybackPreferences.getFeedRunItemId(), UserPreferences.isContinueWithShow(),
+                        DB_NEXT_LOOKUP);
         if (pick.leftPlaylist) {
             PlaybackPreferences.setActivePlaylistId(PlaybackPreferences.NO_ACTIVE_PLAYLIST);
         }

@@ -81,6 +81,47 @@ public class NextEpisodePickerTest {
     }
 
     @Test
+    public void continueWithShowOffStopsWhenUpNextIsDone() {
+        // Feedback #21, 2026-11-05: Up Next ran out and the show's next, undownloaded episode
+        // played. With the option off, nothing follows the last queued episode.
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(600);
+        db.queue.add(playing);
+        db.nextInShow.put(600L, episode(601));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, false, db);
+
+        assertNull(pick.item);
+    }
+
+    @Test
+    public void continueWithShowOffStillPlaysTheQueueAndEndsARun() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(8315);
+        db.queue.add(playing);
+        db.queue.add(episode(25366));
+        db.nextInShow.put(8315L, episode(25013));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, 8315, false, db);
+
+        assertEquals(25366, pick.item.getId());
+        assertFalse(pick.fromFeed);
+    }
+
+    @Test
+    public void continueWithShowOnPlaysTheShowWhenUpNextIsDone() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(600);
+        db.queue.add(playing);
+        db.nextInShow.put(600L, episode(601));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, true, db);
+
+        assertEquals(601, pick.item.getId());
+        assertTrue(pick.fromFeed);
+    }
+
+    @Test
     public void runThroughShowIsNotHijackedByAnAutoAddedEpisode() {
         // How To Do Things, 2026-11-05: 8315 was reached through its show and appended to the
         // queue when it started; the daily news 25366 was auto-added behind it.

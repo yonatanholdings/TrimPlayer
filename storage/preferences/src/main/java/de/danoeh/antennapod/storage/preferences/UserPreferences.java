@@ -84,6 +84,7 @@ public abstract class UserPreferences {
     public static final String PREF_HARDWARE_FORWARD_BUTTON = "prefHardwareForwardButton";
     public static final String PREF_HARDWARE_PREVIOUS_BUTTON = "prefHardwarePreviousButton";
     public static final String PREF_FOLLOW_QUEUE = "prefFollowQueue";
+    public static final String PREF_CONTINUE_WITH_SHOW = "prefContinueWithShow";
     public static final String PREF_SKIP_KEEPS_EPISODE = "prefSkipKeepsEpisode";
     public static final String PREF_FAVORITE_KEEPS_EPISODE = "prefFavoriteKeepsEpisode";
     public static final String PREF_AUTO_DELETE = "prefAutoDelete";
@@ -441,6 +442,11 @@ public abstract class UserPreferences {
 
     public static boolean isFollowQueue() {
         return prefs.getBoolean(PREF_FOLLOW_QUEUE, true);
+    }
+
+    /** When Up Next and the playlist are done, play the show's next episode (default) or stop. */
+    public static boolean isContinueWithShow() {
+        return prefs.getBoolean(PREF_CONTINUE_WITH_SHOW, true);
     }
 
     /**

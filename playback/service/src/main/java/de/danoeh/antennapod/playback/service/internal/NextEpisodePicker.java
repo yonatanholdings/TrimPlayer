@@ -8,7 +8,8 @@ import de.danoeh.antennapod.model.feed.FeedItem;
  * Chooses the episode that auto-advance plays when the current one finishes.
  *
  * <p>Order: the active named playlist, then the queue, then the next unplayed episode of the
- * same show, then back to the top of the playlist (or queue). An episode the player reached through that last step is part of a run through
+ * same show (unless the listener turned that off), then back to the top of the playlist (or
+ * queue). An episode the player reached through the show step is part of a run through
  * one show (a back catalogue played in order), so its own successor comes from the show
  * first. Without that, an episode auto-added to the end of the queue while the run was going
  * cut in, and since it was the newest of its show and the last in the queue, playback
@@ -63,12 +64,24 @@ public final class NextEpisodePicker {
     }
 
     /**
-     * @param activePlaylistId   playlist playback is following, or {@code noPlaylist}
-     * @param feedRunItemId      id of the episode last reached by continuing through its show
+     * {@link #pick(FeedItem, long, long, long, boolean, Lookup)} with continuing the show on.
      */
     public static Pick pick(FeedItem current, long activePlaylistId, long noPlaylist,
                             long feedRunItemId, Lookup lookup) {
-        if (current.getId() == feedRunItemId) {
+        return pick(current, activePlaylistId, noPlaylist, feedRunItemId, true, lookup);
+    }
+
+    /**
+     * @param activePlaylistId   playlist playback is following, or {@code noPlaylist}
+     * @param feedRunItemId      id of the episode last reached by continuing through its show
+     * @param continueWithShow   false: never fall through to the show's next episode, so playback
+     *                           stops when the queue and playlist are done. A listener whose
+     *                           queue ran out got the show's next, undownloaded episode
+     *                           (feedback #21, 2026-11-05).
+     */
+    public static Pick pick(FeedItem current, long activePlaylistId, long noPlaylist,
+                            long feedRunItemId, boolean continueWithShow, Lookup lookup) {
+        if (continueWithShow && current.getId() == feedRunItemId) {
             FeedItem next = playable(lookup.nextInFeed(current));
             if (next != null) {
                 return new Pick(next, true, false);
@@ -94,7 +107,7 @@ public final class NextEpisodePicker {
         if (next != null) {
             return new Pick(next, false, leftPlaylist);
         }
-        next = playable(lookup.nextInFeed(current));
+        next = continueWithShow ? playable(lookup.nextInFeed(current)) : null;
         if (next != null) {
             return new Pick(next, true, leftPlaylist);
         }
