@@ -921,7 +921,7 @@
     <string name="feedback_attach_crash_sub">The stack trace from when it broke.</string>
     <string name="feedback_send">Send</string>
     <string name="feedback_sent">Got it — we\'ll reply right here.</string>
-    <string name="feedback_send_failed">Couldn\'t send right now. Check your connection and try again.</string>
+    <string name="feedback_send_failed">Couldn\'t confirm it was sent. If it isn\'t in your messages below, check your connection and try again.</string>
     <string name="feedback_body_required">A few words so we can help?</string>
     <string name="feedback_sending">Sending…</string>
 

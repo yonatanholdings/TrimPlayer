@@ -2,6 +2,7 @@ package de.danoeh.antennapod.playback.service.trim;
 
 import de.danoeh.antennapod.net.common.TrimPrefetcher;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import retrofit2.Call;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
@@ -17,6 +18,12 @@ import retrofit2.http.Query;
 public class TrimClient {
     private static TrimClient instance;
     private final TrimApi api;
+    /** Same API on a client that waits longer: a feedback post carries up to ~64 KB of
+     *  playback log, and on a slow server the default 10 s ran out while the message
+     *  still landed, so the form said "couldn't send" and listeners sent it again
+     *  (threads 22-24, 26-28, 30-31). */
+    private final TrimApi feedbackApi;
+    private static final int FEEDBACK_TIMEOUT_SEC = 60;
     private final String currentBaseUrl;
 
     private TrimClient(String baseUrl) {
@@ -26,6 +33,15 @@ public class TrimClient {
         this.api = new Retrofit.Builder()
                 .baseUrl(baseUrl)
                 .client(TrimPrefetcher.client())
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+                .create(TrimApi.class);
+        this.feedbackApi = new Retrofit.Builder()
+                .baseUrl(baseUrl)
+                .client(TrimPrefetcher.client().newBuilder()
+                        .readTimeout(FEEDBACK_TIMEOUT_SEC, TimeUnit.SECONDS)
+                        .writeTimeout(FEEDBACK_TIMEOUT_SEC, TimeUnit.SECONDS)
+                        .build())
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
                 .create(TrimApi.class);
@@ -129,7 +145,7 @@ public class TrimClient {
     /** Submit an in-app bug report / feature request / general feedback. The
      *  backend opens a thread; replies come back via {@link #getFeedbackThreads}. */
     public Call<FeedbackSubmitResponse> submitFeedback(FeedbackSubmitRequest request) {
-        return api.submitFeedback(request);
+        return feedbackApi.submitFeedback(request);
     }
 
     /** Poll every thread this install has opened, with its full message history.

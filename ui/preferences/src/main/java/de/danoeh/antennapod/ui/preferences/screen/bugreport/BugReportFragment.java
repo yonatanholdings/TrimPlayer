@@ -328,6 +328,9 @@ public class BugReportFragment extends AnimatedFragment {
                                 .setMessage(full)
                                 .setPositiveButton(R.string.confirm_label, null)
                                 .show();
+                        // A timeout does not mean it failed: the server may have stored it.
+                        // Refresh so a message that did arrive shows up before they resend.
+                        refreshInbox();
                     }
                 });
     }
