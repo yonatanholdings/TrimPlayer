@@ -486,11 +486,12 @@ public class AudioPlayerFragment extends Fragment implements
         String text;
         switch (decision.stop) {
             case NONE:
-                text = getString(R.string.next_up_label, next.getTitle()) + " · "
-                        + getString(sourceLabel(decision.pick.source));
+                // Why first: a long title is cut at the end of the line, and the reason must stay.
+                String why = getString(sourceLabel(decision.pick.source));
                 if (sleepTimerOn) {
-                    text += " · " + getString(R.string.next_up_sleep_timer_on);
+                    why += " (" + getString(R.string.next_up_sleep_timer_on) + ")";
                 }
+                text = getString(R.string.next_up_label, why, next.getTitle());
                 break;
             case STOP_AFTER_THIS:
                 text = getString(R.string.next_up_stops_requested);
