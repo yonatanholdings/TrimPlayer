@@ -84,7 +84,13 @@ public abstract class UserPreferences {
     public static final String PREF_HARDWARE_FORWARD_BUTTON = "prefHardwareForwardButton";
     public static final String PREF_HARDWARE_PREVIOUS_BUTTON = "prefHardwarePreviousButton";
     public static final String PREF_FOLLOW_QUEUE = "prefFollowQueue";
-    public static final String PREF_CONTINUE_WITH_SHOW = "prefContinueWithShow";
+    /** always | downloaded | never: whether the show's next episode follows when nothing is queued. */
+    public static final String PREF_CONTINUE_WITH_SHOW_MODE = "prefContinueWithShowMode";
+    public static final String CONTINUE_WITH_SHOW_ALWAYS = "always";
+    public static final String CONTINUE_WITH_SHOW_DOWNLOADED = "downloaded";
+    public static final String CONTINUE_WITH_SHOW_NEVER = "never";
+    /** The on/off switch this replaced (debug builds only, never released). */
+    private static final String PREF_CONTINUE_WITH_SHOW_OLD = "prefContinueWithShow";
     public static final String PREF_SKIP_KEEPS_EPISODE = "prefSkipKeepsEpisode";
     public static final String PREF_FAVORITE_KEEPS_EPISODE = "prefFavoriteKeepsEpisode";
     public static final String PREF_AUTO_DELETE = "prefAutoDelete";
@@ -444,9 +450,16 @@ public abstract class UserPreferences {
         return prefs.getBoolean(PREF_FOLLOW_QUEUE, true);
     }
 
-    /** When Up Next and the playlist are done, play the show's next episode (default) or stop. */
-    public static boolean isContinueWithShow() {
-        return prefs.getBoolean(PREF_CONTINUE_WITH_SHOW, true);
+    /**
+     * One of the CONTINUE_WITH_SHOW_* values; {@link #CONTINUE_WITH_SHOW_ALWAYS} by default.
+     */
+    public static String getContinueWithShowMode() {
+        String mode = prefs.getString(PREF_CONTINUE_WITH_SHOW_MODE, null);
+        if (mode != null) {
+            return mode;
+        }
+        return prefs.getBoolean(PREF_CONTINUE_WITH_SHOW_OLD, true)
+                ? CONTINUE_WITH_SHOW_ALWAYS : CONTINUE_WITH_SHOW_NEVER;
     }
 
     /**

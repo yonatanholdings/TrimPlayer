@@ -136,7 +136,7 @@
                 android:id="@+id/player_control"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp">
+                android:layout_marginBottom="12dp">
 
                 <de.danoeh.antennapod.ui.screen.playback.PlayButton
                     android:id="@+id/butPlay"
@@ -278,6 +278,43 @@
                     tools:srcCompat="@drawable/ic_skip_48dp" />
 
             </RelativeLayout>
+
+            <!-- What plays after this episode and why, plus "Stop after this". Locale direction
+                 (the column above is forced LTR) so Hebrew titles read right to left. -->
+            <LinearLayout
+                android:id="@+id/nextUpRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:layoutDirection="locale"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/txtvNextUp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textAlignment="viewStart"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textDirection="locale"
+                    android:textSize="13sp"
+                    tools:text="Next: The Rest Is History · from Up Next" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/butStopAfter"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/stop_after_this_episode" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

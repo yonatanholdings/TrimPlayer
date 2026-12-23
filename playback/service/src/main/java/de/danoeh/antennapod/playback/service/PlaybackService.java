@@ -62,8 +62,10 @@ import de.danoeh.antennapod.event.StatisticsEvent;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.playback.service.internal.AutoMediaSessionUtils;
 import de.danoeh.antennapod.playback.service.internal.ClockSleepTimer;
+import de.danoeh.antennapod.playback.service.internal.DbNextEpisodeLookup;
 import de.danoeh.antennapod.playback.service.internal.EpisodeSleepTimer;
 import de.danoeh.antennapod.playback.service.internal.LocalPSMP;
+import de.danoeh.antennapod.playback.service.internal.NextEpisodeDecision;
 import de.danoeh.antennapod.playback.service.internal.PlayableUtils;
 import de.danoeh.antennapod.playback.service.internal.PlaybackServiceNotificationBuilder;
 import de.danoeh.antennapod.playback.service.internal.PlaybackServiceStateManager;
@@ -72,6 +74,7 @@ import de.danoeh.antennapod.playback.service.internal.PlaybackVolumeUpdater;
 import de.danoeh.antennapod.model.playback.TimerValue;
 import de.danoeh.antennapod.playback.service.internal.WearMediaSession;
 import de.danoeh.antennapod.playback.service.trim.EpisodePrefetcher;
+import de.danoeh.antennapod.playback.service.trim.NextPickLog;
 import de.danoeh.antennapod.storage.preferences.SleepTimerType;
 import de.danoeh.antennapod.ui.notifications.NotificationUtils;
 import de.danoeh.antennapod.ui.widget.WidgetUpdater;
@@ -1686,7 +1689,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
                     // Handle remapped button as notification button which is not remapped again.
                     return handleKeycode(UserPreferences.getHardwareForwardButton(), true);
                 } else if (getStatus() == PlayerStatus.PLAYING || getStatus() == PlayerStatus.PAUSED) {
-                    mediaPlayer.skip();
+                    skipByUser();
                     return true;
                 } else if (mediaPlayer.getPlayable() == null) {
                     // Cold service: playback was paused long enough for the OS to reclaim the
@@ -1761,6 +1764,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
      * a warm skip does in those cases.
      */
     private void skipToNextFromPreferences() {
+        userSkipRequested = true;
         // getNextInQueue() reads the database and may update the notification/session, so run the
         // DB work off the main thread (same as the auto-advance path in LocalPSMP.endPlayback).
         Disposable d = io.reactivex.rxjava3.core.Single.fromCallable(() -> {
@@ -2056,6 +2060,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPlaybackStart(@NonNull Playable playable, int position) {
+            userSkipRequested = false; // a skip that never reached getNextInQueue must not linger
             // storedPos = the position the Playable itself still remembers. When a mid-episode
             // reload logs pos=-1 (INVALID_TIME → the skipIntro branch below), this field tells
             // us whether the listener's real position survived (restorable) or was dropped to
@@ -2230,39 +2235,6 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         }
     }
 
-    private static final de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.Lookup DB_NEXT_LOOKUP =
-            new de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.Lookup() {
-                @Override
-                public boolean isInPlaylist(long playlistId, long itemId) {
-                    return DBReader.isItemInPlaylist(playlistId, itemId);
-                }
-
-                @Override
-                public boolean isInQueue(long itemId) {
-                    return DBReader.isItemInPlaylist(DBReader.getDefaultPlaylistId(), itemId);
-                }
-
-                @Override
-                public FeedItem nextInPlaylist(long playlistId, FeedItem item) {
-                    return DBReader.getNextInPlaylist(playlistId, item);
-                }
-
-                @Override
-                public FeedItem nextInQueue(FeedItem item) {
-                    return DBReader.getNextInQueue(item);
-                }
-
-                @Override
-                public FeedItem nextInFeed(FeedItem item) {
-                    return DBReader.getNextInFeed(item);
-                }
-
-                @Override
-                public FeedItem firstInPlaylist(long playlistId, long excludeItemId) {
-                    return DBReader.getFirstInPlaylist(playlistId, excludeItemId);
-                }
-            };
-
     private Playable getNextInQueue(final Playable currentMedia) {
         if (!(currentMedia instanceof FeedMedia)) {
             Log.d(TAG, "getNextInQueue(), but playable not an instance of FeedMedia, so not proceeding");
@@ -2284,11 +2256,28 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         // playlist. Once the current episode is no longer part of that playlist (the user played
         // something else), drop the playlist context and fall back to the global queue. An
         // episode reached by running through its show continues that show first.
+        // A skip asked for the next episode, so "stop after this episode" only holds at its end.
+        final boolean userSkip = consumeUserSkip();
+        final boolean stopAfterThis = !userSkip && PlaybackPreferences.getStopAfterItemId() == item.getId();
+        if (PlaybackPreferences.getStopAfterItemId() == item.getId()) {
+            PlaybackPreferences.setStopAfterItemId(PlaybackPreferences.NO_STOP_AFTER);
+        }
         de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.Pick pick =
                 de.danoeh.antennapod.playback.service.internal.NextEpisodePicker.pick(item,
                         PlaybackPreferences.getActivePlaylistId(), PlaybackPreferences.NO_ACTIVE_PLAYLIST,
-                        PlaybackPreferences.getFeedRunItemId(), UserPreferences.isContinueWithShow(),
-                        DB_NEXT_LOOKUP);
+                        PlaybackPreferences.getFeedRunItemId(), NextEpisodePreview.continueWithShow(),
+                        DbNextEpisodeLookup.INSTANCE);
+        // The sleep timer's answer is asked only when there is a next episode and continuous
+        // playback is on, as before: an episode timer stops itself when it says no.
+        final boolean sleepTimerAllows = pick.item == null || !UserPreferences.isFollowQueue()
+                || shouldContinueToNextEpisode();
+        final NextEpisodeDecision decision = NextEpisodeDecision.decide(pick, UserPreferences.isFollowQueue(),
+                sleepTimerAllows, stopAfterThis,
+                pick.item != null && DbNextEpisodeLookup.streamBlocked(pick.item));
+        NextPickLog.record(getApplicationContext(), item, decision, userSkip,
+                PlaybackPreferences.getFeedRunItemId() == item.getId(),
+                PlaybackPreferences.getActivePlaylistId() != PlaybackPreferences.NO_ACTIVE_PLAYLIST,
+                DbNextEpisodeLookup.INSTANCE);
         if (pick.leftPlaylist) {
             PlaybackPreferences.setActivePlaylistId(PlaybackPreferences.NO_ACTIVE_PLAYLIST);
         }
@@ -2301,19 +2290,16 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             return null;
         }
 
-        // continue playback if user has enabled continuous playback
-        // OR they enabled an episode sleep timer and there are still episodes left to play
-        final boolean continuousPlayback = UserPreferences.isFollowQueue() && shouldContinueToNextEpisode();
-
-        if (!continuousPlayback) {
-            Log.d(TAG, "getNextInQueue(), but follow queue is not enabled.");
+        // Continuous playback off, "stop after this episode", or an episode sleep timer that ends
+        // here: load the next episode paused so it is ready, but don't start it.
+        if (decision.loadsNextPaused()) {
+            Log.d(TAG, "getNextInQueue(): not continuing (" + decision.stop + ")");
             PlaybackPreferences.writeMediaPlaying(nextItem.getMedia());
             updateNotificationAndMediaSession(nextItem.getMedia());
             return null;
         }
 
-        if (!nextItem.getMedia().localFileAvailable() && !NetworkUtils.isStreamingAllowed()
-                && UserPreferences.isFollowQueue() && !nextItem.getFeed().isLocalFeed()) {
+        if (decision.stop == NextEpisodeDecision.Stop.STREAMING_NOT_ALLOWED) {
             displayStreamingNotAllowedNotification(
                     new PlaybackServiceStarter(this, nextItem.getMedia())
                             .getIntent());
@@ -2322,6 +2308,23 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             return null;
         }
         return nextItem.getMedia();
+    }
+
+    /**
+     * Set when the listener asks for the next episode; read once by {@link #getNextInQueue}.
+     */
+    private volatile boolean userSkipRequested = false;
+
+    private boolean consumeUserSkip() {
+        boolean skip = userSkipRequested;
+        userSkipRequested = false;
+        return skip;
+    }
+
+    /** The listener skipped to the next episode (a button, a media key, the next control). */
+    private void skipByUser() {
+        userSkipRequested = true;
+        mediaPlayer.skip();
     }
 
     private void episodeFinishedPlayback() {
@@ -4043,7 +4046,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             List<Chapter> chapters = playable.getChapters();
             if (chapters == null) {
                 // No chapters, just fallback to next episode
-                mediaPlayer.skip();
+                skipByUser();
                 return;
             }
 
@@ -4051,7 +4054,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
 
             if (chapters.size() < nextChapter + 1) {
                 // We are on the last chapter, just fallback to the next episode
-                mediaPlayer.skip();
+                skipByUser();
                 return;
             }
 
@@ -4072,7 +4075,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             // the headset "forward button" remap (whose default is fast-forward). That remap still
             // applies to actual hardware/headset buttons, which arrive through handleKeycode().
             if (mediaPlayer.getPlayable() != null) {
-                mediaPlayer.skip();
+                skipByUser();
             } else {
                 // Cold service: paused playback was reclaimed by the OS, so there is no in-memory
                 // player to skip. Advance from preferences (same fallback as the MEDIA_NEXT button).
@@ -4152,7 +4155,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
             } else if (CUSTOM_ACTION_REWIND.equals(action)) {
                 onRewind();
             } else if (CUSTOM_ACTION_SKIP_TO_NEXT.equals(action)) {
-                mediaPlayer.skip();
+                skipByUser();
             } else if (CUSTOM_ACTION_NEXT_CHAPTER.equals(action)) {
                 onNextChapter();
             } else if (CUSTOM_ACTION_CHANGE_PLAYBACK_SPEED.equals(action)) {

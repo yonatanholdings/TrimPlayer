@@ -87,10 +87,12 @@
                 android:key="prefFollowQueue"
                 android:summary="@string/pref_followQueue_sum"
                 android:title="@string/pref_followQueue_title"/>
-        <SwitchPreferenceCompat
-                android:defaultValue="true"
+        <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                android:defaultValue="always"
                 android:dependency="prefFollowQueue"
-                android:key="prefContinueWithShow"
+                android:entries="@array/continue_with_show_entries"
+                android:entryValues="@array/continue_with_show_values"
+                android:key="prefContinueWithShowMode"
                 android:summary="@string/pref_continue_with_show_sum"
                 android:title="@string/pref_continue_with_show_title"/>
         <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference

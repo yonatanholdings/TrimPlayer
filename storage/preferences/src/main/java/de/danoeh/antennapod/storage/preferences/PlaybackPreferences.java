@@ -154,6 +154,20 @@ public abstract class PlaybackPreferences {
     }
 
     /**
+     * Episode after which playback stops ("Stop after this episode"), or {@link #NO_STOP_AFTER}.
+     */
+    private static final String PREF_STOP_AFTER_ITEM_ID = "de.danoeh.antennapod.preferences.stopAfterItemId";
+    public static final long NO_STOP_AFTER = -1;
+
+    public static long getStopAfterItemId() {
+        return prefs.getLong(PREF_STOP_AFTER_ITEM_ID, NO_STOP_AFTER);
+    }
+
+    public static void setStopAfterItemId(long itemId) {
+        prefs.edit().putLong(PREF_STOP_AFTER_ITEM_ID, itemId).apply();
+    }
+
+    /**
      * The user added an episode to the queue (or to the playlist being followed): what they
      * queued plays next, so a run through one show stops here.
      */

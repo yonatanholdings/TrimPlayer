@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import de.danoeh.antennapod.net.common.TrimPrefetcher;
+import de.danoeh.antennapod.playback.service.trim.NextPickLog;
 import de.danoeh.antennapod.playback.service.trim.TrimFeedbackClient;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
@@ -53,6 +54,11 @@ public class TrimEventsUploadWorker extends Worker {
         // just keeps showing the last known count until the next worker run.
         TrimFeedbackClient.fetchThreadsSync(getApplicationContext());
 
+        // Why each next episode was chosen. Separate from the skip events (those feed per-device
+        // stats and Community Impact) and never allowed to hold them up: a server without
+        // /next-picks answers 404 and the picks wait on the device for the next run.
+        uploadNextPicks(client, baseUrl + "next-picks", clientId);
+
         long highWater = UserPreferences.getLastUploadedSkipEventId();
         int batches = 0;
         while (batches++ < MAX_BATCHES_PER_RUN) {
@@ -92,6 +98,31 @@ public class TrimEventsUploadWorker extends Worker {
             }
         }
         return Result.success();
+    }
+
+    private void uploadNextPicks(OkHttpClient client, String url, String clientId) {
+        try {
+            NextPickLog.Pending pending = NextPickLog.pending(getApplicationContext());
+            if (pending.json.isEmpty()) {
+                return;
+            }
+            String body = "{\"client_id\":" + JSONObject.quote(clientId)
+                    + ",\"picks\":[" + String.join(",", pending.json) + "]}";
+            Request request = new Request.Builder()
+                    .url(url)
+                    .post(RequestBody.create(body, JSON))
+                    .build();
+            try (Response response = client.newCall(request).execute()) {
+                if (response.isSuccessful()) {
+                    NextPickLog.ack(getApplicationContext(), pending.maxId);
+                    Log.d(TAG, "Uploaded " + pending.json.size() + " next picks");
+                } else {
+                    Log.w(TAG, "next-picks upload returned " + response.code());
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "next-picks upload failed: " + e.getMessage());
+        }
     }
 
     private static String buildPayload(String clientId, List<DBReader.SkipEventToUpload> batch,

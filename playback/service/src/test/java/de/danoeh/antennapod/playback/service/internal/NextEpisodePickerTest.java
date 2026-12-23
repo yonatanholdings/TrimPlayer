@@ -78,6 +78,157 @@ public class NextEpisodePickerTest {
         }
 
         final List<FeedItem> playlist = new ArrayList<>();
+        /** Episodes that can't start right now (offline, or streaming not allowed). */
+        final java.util.Set<Long> cannotPlay = new java.util.HashSet<>();
+
+        @Override
+        public boolean canPlayNow(FeedItem item) {
+            return !cannotPlay.contains(item.getId());
+        }
+    }
+
+    private static FeedItem downloaded(long id) {
+        FeedItem item = episode(id);
+        item.getMedia().setDownloaded(true, 1L);
+        item.getMedia().setLocalFileUrl("/sdcard/" + id + ".mp3");
+        return item;
+    }
+
+    @Test
+    public void sourceIsQueueForTheNextQueuedEpisode() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(1);
+        db.queue.add(playing);
+        db.queue.add(episode(2));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(NextEpisodePicker.Source.QUEUE, pick.source);
+    }
+
+    @Test
+    public void sourceIsQueueTopForAnEpisodeOutsideTheQueue() {
+        FakeDb db = new FakeDb();
+        db.queue.add(episode(700));
+        FeedItem playing = episode(500);
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(700, pick.item.getId());
+        assertEquals(NextEpisodePicker.Source.QUEUE_TOP, pick.source);
+    }
+
+    @Test
+    public void sourceIsShowWhenNothingIsQueued() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(600);
+        db.queue.add(playing);
+        db.nextInShow.put(600L, episode(601));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(NextEpisodePicker.Source.SHOW, pick.source);
+        assertTrue(pick.fromFeed);
+    }
+
+    @Test
+    public void sourceIsWrapWhenNothingFollows() {
+        FakeDb db = new FakeDb();
+        db.queue.add(episode(10));
+        FeedItem playing = episode(11);
+        db.queue.add(playing);
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(10, pick.item.getId());
+        assertEquals(NextEpisodePicker.Source.WRAP, pick.source);
+    }
+
+    @Test
+    public void sourceIsNoneWithNothingAtAll() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(11);
+        db.queue.add(playing);
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertNull(pick.item);
+        assertEquals(NextEpisodePicker.Source.NONE, pick.source);
+    }
+
+    @Test
+    public void downloadedOnlySkipsTheShowsUndownloadedEpisode() {
+        // Feedback #21: Up Next ran out and the show's next, undownloaded episode played.
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(600);
+        db.queue.add(playing);
+        db.nextInShow.put(600L, episode(601));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN,
+                NextEpisodePicker.ContinueWithShow.DOWNLOADED, db);
+
+        assertNull(pick.item);
+    }
+
+    @Test
+    public void downloadedOnlyPlaysTheShowsDownloadedEpisode() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(600);
+        db.queue.add(playing);
+        db.nextInShow.put(600L, downloaded(601));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN,
+                NextEpisodePicker.ContinueWithShow.DOWNLOADED, db);
+
+        assertEquals(601, pick.item.getId());
+        assertEquals(NextEpisodePicker.Source.SHOW, pick.source);
+    }
+
+    @Test
+    public void downloadedOnlyEndsARunAtAnUndownloadedEpisodeAndPlaysTheQueue() {
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(8315);
+        db.queue.add(playing);
+        db.queue.add(episode(25366));
+        db.nextInShow.put(8315L, episode(25013));
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, 8315,
+                NextEpisodePicker.ContinueWithShow.DOWNLOADED, db);
+
+        assertEquals(25366, pick.item.getId());
+        assertEquals(NextEpisodePicker.Source.QUEUE, pick.source);
+    }
+
+    @Test
+    public void showEpisodeThatCannotPlayNowIsPassedOver() {
+        // Offline, or streaming not allowed: the show's next episode can't start, so playback
+        // wraps to what is queued instead of stopping on an episode nobody chose.
+        FakeDb db = new FakeDb();
+        db.queue.add(episode(10));
+        FeedItem playing = episode(11);
+        db.queue.add(playing);
+        db.nextInShow.put(11L, episode(12));
+        db.cannotPlay.add(12L);
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(10, pick.item.getId());
+        assertEquals(NextEpisodePicker.Source.WRAP, pick.source);
+    }
+
+    @Test
+    public void queuedEpisodeThatCannotPlayNowIsStillPicked() {
+        // What the listener queued keeps today's behaviour: it is picked, and playback offers to
+        // stream it ("streaming not allowed" notice) rather than silently passing it over.
+        FakeDb db = new FakeDb();
+        FeedItem playing = episode(1);
+        db.queue.add(playing);
+        db.queue.add(episode(2));
+        db.cannotPlay.add(2L);
+
+        NextEpisodePicker.Pick pick = NextEpisodePicker.pick(playing, NO_PLAYLIST, NO_PLAYLIST, NO_RUN, db);
+
+        assertEquals(2, pick.item.getId());
     }
 
     @Test

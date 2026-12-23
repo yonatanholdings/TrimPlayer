@@ -24,6 +24,7 @@ import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.button.MaterialButton;
 
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.playback.service.PlaybackController;
@@ -64,9 +65,16 @@ import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.playback.Playable;
+import de.danoeh.antennapod.event.PlaylistEvent;
+import de.danoeh.antennapod.event.QueueEvent;
+import de.danoeh.antennapod.playback.service.NextEpisodePreview;
+import de.danoeh.antennapod.playback.service.internal.NextEpisodeDecision;
+import de.danoeh.antennapod.playback.service.internal.NextEpisodePicker;
+import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.playback.cast.CastEnabledActivity;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import io.reactivex.rxjava3.core.Maybe;
+import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
@@ -102,9 +110,13 @@ public class AudioPlayerFragment extends Fragment implements
     private ProgressBar progressIndicator;
     private CardView cardViewSeek;
     private TextView txtvSeek;
+    private View nextUpRow;
+    private TextView txtvNextUp;
+    private MaterialButton butStopAfter;
 
     private PlaybackController controller;
     private Disposable disposable;
+    private Disposable nextUpDisposable;
     private boolean showTimeLeft;
     private boolean seekedToChapterStart = false;
     private int currentChapterIndex = -1;
@@ -142,6 +154,10 @@ public class AudioPlayerFragment extends Fragment implements
         progressIndicator = root.findViewById(R.id.progLoading);
         cardViewSeek = root.findViewById(R.id.cardViewSeek);
         txtvSeek = root.findViewById(R.id.txtvSeek);
+        nextUpRow = root.findViewById(R.id.nextUpRow);
+        txtvNextUp = root.findViewById(R.id.txtvNextUp);
+        butStopAfter = root.findViewById(R.id.butStopAfter);
+        butStopAfter.setOnClickListener(v -> toggleStopAfter());
 
         setupLengthTextView();
         setupControlButtons();
@@ -415,6 +431,114 @@ public class AudioPlayerFragment extends Fragment implements
         updatePlaybackSpeedButton(new SpeedChangedEvent(PlaybackSpeedUtils.getCurrentPlaybackSpeed(media)));
         setChapterDividers(media);
         setupOptionsMenu(media);
+        refreshNextUp();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    @SuppressWarnings("unused")
+    public void onQueueChanged(QueueEvent event) {
+        refreshNextUp();
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    @SuppressWarnings("unused")
+    public void onPlaylistChanged(PlaylistEvent event) {
+        refreshNextUp();
+    }
+
+    /** The "Next:" line: what auto-advance will play after this episode, and why. */
+    private void refreshNextUp() {
+        if (controller == null || nextUpRow == null) {
+            return;
+        }
+        Playable media = controller.getMedia();
+        if (!(media instanceof FeedMedia)) {
+            nextUpRow.setVisibility(View.GONE);
+            return;
+        }
+        long itemId = ((FeedMedia) media).getItemId();
+        boolean sleepTimerOn = controller.sleepTimerActive();
+        if (nextUpDisposable != null) {
+            nextUpDisposable.dispose();
+        }
+        nextUpDisposable = Single.fromCallable(() -> {
+            FeedItem item = DBReader.getFeedItem(itemId);
+            if (item == null) {
+                throw new IllegalStateException("episode " + itemId + " not in the database");
+            }
+            return NextEpisodePreview.compute(item);
+        })
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(decision -> showNextUp(itemId, decision, sleepTimerOn), error -> {
+                    Log.d(TAG, "next-up preview failed: " + error.getMessage());
+                    nextUpRow.setVisibility(View.GONE);
+                });
+    }
+
+    private void showNextUp(long itemId, NextEpisodeDecision decision, boolean sleepTimerOn) {
+        if (getContext() == null || controller == null) {
+            return;
+        }
+        FeedItem next = decision.pick.item;
+        String text;
+        switch (decision.stop) {
+            case NONE:
+                text = getString(R.string.next_up_label, next.getTitle()) + " · "
+                        + getString(sourceLabel(decision.pick.source));
+                if (sleepTimerOn) {
+                    text += " · " + getString(R.string.next_up_sleep_timer_on);
+                }
+                break;
+            case STOP_AFTER_THIS:
+                text = getString(R.string.next_up_stops_requested);
+                break;
+            case CONTINUOUS_OFF:
+                text = getString(R.string.next_up_stops_continuous_off);
+                break;
+            case SLEEP_TIMER:
+                text = getString(R.string.next_up_stops_sleep_timer);
+                break;
+            case STREAMING_NOT_ALLOWED:
+                text = getString(R.string.next_up_stops_streaming, next.getTitle());
+                break;
+            case NOTHING_NEXT:
+            default:
+                text = getString(R.string.next_up_nothing);
+                break;
+        }
+        txtvNextUp.setText(text);
+        boolean stopAfter = decision.stop == NextEpisodeDecision.Stop.STOP_AFTER_THIS;
+        butStopAfter.setText(stopAfter ? R.string.keep_playing_after_this_episode : R.string.stop_after_this_episode);
+        butStopAfter.setTag(itemId);
+        // Only offer the toggle when it changes something: playback would otherwise go on.
+        butStopAfter.setVisibility(decision.stop == NextEpisodeDecision.Stop.NONE || stopAfter
+                ? View.VISIBLE : View.GONE);
+        nextUpRow.setVisibility(View.VISIBLE);
+    }
+
+    private static int sourceLabel(NextEpisodePicker.Source source) {
+        switch (source) {
+            case PLAYLIST:
+                return R.string.next_up_from_playlist;
+            case QUEUE_TOP:
+                return R.string.next_up_from_queue_top;
+            case SHOW:
+                return R.string.next_up_from_show;
+            case WRAP:
+                return R.string.next_up_from_wrap;
+            case QUEUE:
+            default:
+                return R.string.next_up_from_queue;
+        }
+    }
+
+    private void toggleStopAfter() {
+        Object tag = butStopAfter.getTag();
+        if (tag instanceof Long) {
+            NextEpisodePreview.toggleStopAfter((Long) tag);
+            refreshNextUp();
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -460,6 +584,9 @@ public class AudioPlayerFragment extends Fragment implements
         EventBus.getDefault().unregister(this);
         if (disposable != null) {
             disposable.dispose();
+        }
+        if (nextUpDisposable != null) {
+            nextUpDisposable.dispose();
         }
     }
 
