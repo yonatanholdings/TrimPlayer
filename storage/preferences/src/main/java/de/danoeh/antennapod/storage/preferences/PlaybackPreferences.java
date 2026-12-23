@@ -173,6 +173,24 @@ public abstract class PlaybackPreferences {
      */
     public static void endFeedRun() {
         setFeedRunItemId(NO_FEED_RUN);
+        prefs.edit().putLong(PREF_USER_QUEUED_DURING_MEDIA_ID, getCurrentlyPlayingFeedMediaId()).apply();
+    }
+
+    /**
+     * Media id that was playing when the listener last queued an episode by hand, so the next
+     * pick can report whether they queued something during it (the case of feedback #22).
+     */
+    private static final String PREF_USER_QUEUED_DURING_MEDIA_ID =
+            "de.danoeh.antennapod.preferences.userQueuedDuringMediaId";
+
+    /**
+     * True when the listener queued an episode by hand while {@code mediaId} was playing; resets
+     * the marker so each answer belongs to one pick.
+     */
+    public static boolean consumeUserQueuedDuring(long mediaId) {
+        long marked = prefs.getLong(PREF_USER_QUEUED_DURING_MEDIA_ID, NO_MEDIA_PLAYING);
+        prefs.edit().putLong(PREF_USER_QUEUED_DURING_MEDIA_ID, NO_MEDIA_PLAYING).apply();
+        return marked != NO_MEDIA_PLAYING && marked == mediaId;
     }
 
     public static float getCurrentlyPlayingTemporaryPlaybackSpeed() {

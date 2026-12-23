@@ -57,7 +57,7 @@ public final class NextPickLog {
 
     public static synchronized void record(@NonNull Context context, @NonNull FeedItem current,
                                            @NonNull NextEpisodeDecision decision, boolean userSkip,
-                                           boolean feedRun, boolean activePlaylist,
+                                           boolean feedRun, boolean activePlaylist, boolean userQueued,
                                            @NonNull NextEpisodePicker.Lookup lookup) {
         try {
             SharedPreferences prefs = prefs(context);
@@ -73,6 +73,8 @@ public final class NextPickLog {
                     lookup.firstInPlaylist(PlaybackPreferences.NO_ACTIVE_PLAYLIST, current.getId()) != null);
             o.put("active_playlist", activePlaylist);
             o.put("feed_run", feedRun);
+            // Queued by hand while this episode played: a "show" pick then is feedback #22.
+            o.put("user_queued", userQueued);
             o.put("continue_mode", UserPreferences.getContinueWithShowMode());
             o.put("follow_queue", UserPreferences.isFollowQueue());
             FeedItem next = decision.pick.item;

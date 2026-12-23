@@ -458,6 +458,8 @@ public class AudioPlayerFragment extends Fragment implements
         }
         long itemId = ((FeedMedia) media).getItemId();
         boolean sleepTimerOn = controller.sleepTimerActive();
+        boolean episodeTimerEndsHere = NextEpisodePreview.episodeTimerEndsHere(sleepTimerOn,
+                sleepTimerOn ? controller.getSleepTimerTimeLeft() : null);
         if (nextUpDisposable != null) {
             nextUpDisposable.dispose();
         }
@@ -466,7 +468,7 @@ public class AudioPlayerFragment extends Fragment implements
             if (item == null) {
                 throw new IllegalStateException("episode " + itemId + " not in the database");
             }
-            return NextEpisodePreview.compute(item);
+            return NextEpisodePreview.compute(item, episodeTimerEndsHere);
         })
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())

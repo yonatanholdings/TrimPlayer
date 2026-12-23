@@ -2061,6 +2061,13 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         @Override
         public void onPlaybackStart(@NonNull Playable playable, int position) {
             userSkipRequested = false; // a skip that never reached getNextInQueue must not linger
+            // "Stop after this" belongs to the episode it was set on; playing another clears it so
+            // it can't stop that first episode unexpectedly when it is played again later.
+            if (playable instanceof FeedMedia
+                    && PlaybackPreferences.getStopAfterItemId() != PlaybackPreferences.NO_STOP_AFTER
+                    && PlaybackPreferences.getStopAfterItemId() != ((FeedMedia) playable).getItemId()) {
+                PlaybackPreferences.setStopAfterItemId(PlaybackPreferences.NO_STOP_AFTER);
+            }
             // storedPos = the position the Playable itself still remembers. When a mid-episode
             // reload logs pos=-1 (INVALID_TIME → the skipIntro branch below), this field tells
             // us whether the listener's real position survived (restorable) or was dropped to
@@ -2277,6 +2284,7 @@ public class PlaybackService extends MediaBrowserServiceCompat {
         NextPickLog.record(getApplicationContext(), item, decision, userSkip,
                 PlaybackPreferences.getFeedRunItemId() == item.getId(),
                 PlaybackPreferences.getActivePlaylistId() != PlaybackPreferences.NO_ACTIVE_PLAYLIST,
+                PlaybackPreferences.consumeUserQueuedDuring(media.getId()),
                 DbNextEpisodeLookup.INSTANCE);
         if (pick.leftPlaylist) {
             PlaybackPreferences.setActivePlaylistId(PlaybackPreferences.NO_ACTIVE_PLAYLIST);

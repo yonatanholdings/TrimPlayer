@@ -1,13 +1,17 @@
 package de.danoeh.antennapod.playback.service;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
 import de.danoeh.antennapod.model.feed.FeedItem;
+import de.danoeh.antennapod.model.playback.TimerValue;
 import de.danoeh.antennapod.playback.service.internal.DbNextEpisodeLookup;
 import de.danoeh.antennapod.playback.service.internal.NextEpisodeDecision;
 import de.danoeh.antennapod.playback.service.internal.NextEpisodePicker;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
+import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
+import de.danoeh.antennapod.storage.preferences.SleepTimerType;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 
 /**
@@ -19,11 +23,27 @@ public final class NextEpisodePreview {
     private NextEpisodePreview() {
     }
 
-    /** Reads the database: call off the main thread. */
+    /**
+     * Reads the database: call off the main thread.
+     *
+     * @param episodeTimerEndsHere an episode sleep timer is on its last episode, so playback
+     *                             stops when this one ends ({@link #episodeTimerEndsHere})
+     */
     @WorkerThread
     @NonNull
-    public static NextEpisodeDecision compute(@NonNull FeedItem current) {
-        return decide(current, true, PlaybackPreferences.getStopAfterItemId() == current.getId());
+    public static NextEpisodeDecision compute(@NonNull FeedItem current, boolean episodeTimerEndsHere) {
+        return decide(current, !episodeTimerEndsHere,
+                PlaybackPreferences.getStopAfterItemId() == current.getId());
+    }
+
+    /**
+     * Whether an episode sleep timer stops playback at the end of the current episode. The
+     * service counts the finished episode down before asking the timer, so the last one is 1.
+     */
+    public static boolean episodeTimerEndsHere(boolean timerActive, @Nullable TimerValue timeLeft) {
+        return timerActive && timeLeft != null
+                && SleepTimerPreferences.getSleepTimerType() == SleepTimerType.EPISODES
+                && timeLeft.getDisplayValue() >= 0 && timeLeft.getDisplayValue() <= 1;
     }
 
     /**
