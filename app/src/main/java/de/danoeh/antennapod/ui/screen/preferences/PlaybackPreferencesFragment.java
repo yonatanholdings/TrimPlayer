@@ -1,9 +1,12 @@
 package de.danoeh.antennapod.ui.screen.preferences;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.Resources;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.collection.ArrayMap;
@@ -13,7 +16,13 @@ import de.danoeh.antennapod.BuildConfig;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.playback.service.PlaybackService;
 import de.danoeh.antennapod.playback.service.trim.TrimClient;
+import de.danoeh.antennapod.storage.database.WaitingEpisodes;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import de.danoeh.antennapod.ui.preferences.screen.AnimatedPreferenceFragment;
 import de.danoeh.antennapod.ui.screen.feed.preferences.SkipPreferenceDialog;
 import de.danoeh.antennapod.ui.screen.playback.VariableSpeedDialog;
@@ -22,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 
 public class PlaybackPreferencesFragment extends AnimatedPreferenceFragment {
+    private static final String TAG = "PlaybackPreferences";
+    private final CompositeDisposable disposables = new CompositeDisposable();
     private static final String PREF_PLAYBACK_SPEED_LAUNCHER = "prefPlaybackSpeedLauncher";
     private static final String PREF_PLAYBACK_REWIND_DELTA_LAUNCHER = "prefPlaybackRewindDeltaLauncher";
     private static final String PREF_PLAYBACK_FAST_FORWARD_DELTA_LAUNCHER = "prefPlaybackFastForwardDeltaLauncher";
@@ -72,6 +83,54 @@ public class PlaybackPreferencesFragment extends AnimatedPreferenceFragment {
         });
 
         buildEnqueueLocationPreference();
+
+        findPreference(UserPreferences.PREF_AUTO_ADD_ALL_SHOWS_TO_QUEUE).setOnPreferenceChangeListener(
+                (preference, newValue) -> {
+                    if (Boolean.TRUE.equals(newValue)) {
+                        // Episodes published from now on are auto-added; what already arrived
+                        // is offered once below.
+                        UserPreferences.setAutoAddAllShowsSince(System.currentTimeMillis());
+                        offerWaitingEpisodes();
+                    }
+                    return true;
+                });
+    }
+
+    /** Offer to move what is waiting in New episodes into Up Next, show by show. */
+    private void offerWaitingEpisodes() {
+        Context context = requireContext();
+        disposables.add(Observable.fromCallable(WaitingEpisodes::count)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(count -> {
+                    if (count == 0 || getContext() == null) {
+                        return;
+                    }
+                    new MaterialAlertDialogBuilder(context)
+                            .setTitle(R.string.auto_add_all_shows_waiting_title)
+                            .setMessage(getResources().getQuantityString(
+                                    R.plurals.auto_add_all_shows_waiting_message, count, count))
+                            .setPositiveButton(R.string.auto_add_all_shows_waiting_yes,
+                                    (d, w) -> addWaitingEpisodes(context.getApplicationContext()))
+                            .setNegativeButton(R.string.auto_add_all_shows_waiting_no, null)
+                            .show();
+                }, error -> Log.e(TAG, "counting waiting episodes failed", error)));
+    }
+
+    private static void addWaitingEpisodes(Context appContext) {
+        // Not tied to the screen: the write finishes even if the listener leaves settings.
+        Observable.fromCallable(WaitingEpisodes::addAllToQueue)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(added -> Toast.makeText(appContext, appContext.getResources().getQuantityString(
+                                R.plurals.auto_add_all_shows_added, added, added), Toast.LENGTH_LONG).show(),
+                        error -> Log.e(TAG, "adding waiting episodes failed", error));
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        disposables.clear();
     }
 
     private void buildEnqueueLocationPreference() {

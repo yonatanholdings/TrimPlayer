@@ -498,6 +498,19 @@
     <string name="button_action_skip_episode">Skip episode</string>
     <string name="button_action_restart_episode">Restart episode</string>
     <string name="pref_followQueue_sum">Jump to next queue item when playback completes</string>
+    <string name="pref_auto_add_all_shows_title">Add all my shows to Up Next</string>
+    <string name="pref_auto_add_all_shows_sum">New episodes of every show you subscribe to go into Up Next automatically</string>
+    <string name="auto_add_all_shows_waiting_title">Add the waiting episodes too?</string>
+    <plurals name="auto_add_all_shows_waiting_message">
+        <item quantity="one">%1$d episode is waiting in New episodes. Add it to Up Next?</item>
+        <item quantity="other">%1$d episodes are waiting in New episodes. Add them to Up Next? Each show\'s episodes go in that show\'s own order.</item>
+    </plurals>
+    <string name="auto_add_all_shows_waiting_yes">Add them</string>
+    <string name="auto_add_all_shows_waiting_no">Only new ones</string>
+    <plurals name="auto_add_all_shows_added">
+        <item quantity="one">Added %1$d episode to Up Next</item>
+        <item quantity="other">Added %1$d episodes to Up Next</item>
+    </plurals>
     <string name="pref_continue_with_show_title">Continue with the show</string>
     <string name="pref_continue_with_show_sum">When Up Next is finished, play the next episode of the show you were listening to</string>
     <string name="pref_continue_with_show_always">Always</string>

@@ -76,6 +76,11 @@
                 android:key="prefEnqueueLocation"
                 android:title="@string/pref_enqueue_location_title"/>
         <SwitchPreferenceCompat
+                android:defaultValue="false"
+                android:key="prefAutoAddAllShowsToQueue"
+                android:summary="@string/pref_auto_add_all_shows_sum"
+                android:title="@string/pref_auto_add_all_shows_title"/>
+        <SwitchPreferenceCompat
                 android:defaultValue="true"
                 android:enabled="true"
                 android:key="prefEnqueueDownloaded"

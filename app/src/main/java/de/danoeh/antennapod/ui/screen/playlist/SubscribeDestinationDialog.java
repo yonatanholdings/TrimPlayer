@@ -35,6 +35,21 @@ public final class SubscribeDestinationDialog {
 
     public static void show(@NonNull Context context, @NonNull Feed feed,
                             @NonNull Runnable onSubscribed) {
+        if (de.danoeh.antennapod.storage.preferences.UserPreferences.isAutoAddAllShowsToQueue()) {
+            // Every show already feeds Up Next: no question to ask. Seed the newest episode so
+            // Up Next shows the new show right away, as picking Up Next here does.
+            Observable.fromCallable(DBReader::getDefaultPlaylistId)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(queueId -> {
+                        seedNewest(feed, queueId);
+                        onSubscribed.run();
+                    }, error -> {
+                        Log.e(TAG, Log.getStackTraceString(error));
+                        onSubscribed.run();
+                    });
+            return;
+        }
         Observable.fromCallable(DBReader::getPlaylists)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
@@ -96,6 +111,10 @@ public final class SubscribeDestinationDialog {
      *  visibly empty until the show's next release, which reads as broken. */
     private static void installRule(Feed feed, long playlistId) {
         DBWriter.addPlaylistAutoFeed(playlistId, feed.getId(), System.currentTimeMillis());
+        seedNewest(feed, playlistId);
+    }
+
+    private static void seedNewest(Feed feed, long playlistId) {
         de.danoeh.antennapod.model.feed.FeedItem newest = feed.getMostRecentItem();
         if (newest == null || newest.getMedia() == null) {
             for (de.danoeh.antennapod.model.feed.FeedItem item : feed.getItems()) {

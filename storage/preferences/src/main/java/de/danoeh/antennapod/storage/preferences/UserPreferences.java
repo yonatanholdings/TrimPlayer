@@ -86,6 +86,9 @@ public abstract class UserPreferences {
     public static final String PREF_FOLLOW_QUEUE = "prefFollowQueue";
     /** always | downloaded | never: whether the show's next episode follows when nothing is queued. */
     public static final String PREF_CONTINUE_WITH_SHOW_MODE = "prefContinueWithShowMode";
+    /** Every subscribed show feeds Up Next, without a per-show auto-add rule. */
+    public static final String PREF_AUTO_ADD_ALL_SHOWS_TO_QUEUE = "prefAutoAddAllShowsToQueue";
+    private static final String PREF_AUTO_ADD_ALL_SHOWS_SINCE = "prefAutoAddAllShowsSince";
     public static final String CONTINUE_WITH_SHOW_ALWAYS = "always";
     public static final String CONTINUE_WITH_SHOW_DOWNLOADED = "downloaded";
     public static final String CONTINUE_WITH_SHOW_NEVER = "never";
@@ -448,6 +451,22 @@ public abstract class UserPreferences {
 
     public static boolean isFollowQueue() {
         return prefs.getBoolean(PREF_FOLLOW_QUEUE, true);
+    }
+
+    public static boolean isAutoAddAllShowsToQueue() {
+        return prefs.getBoolean(PREF_AUTO_ADD_ALL_SHOWS_TO_QUEUE, false);
+    }
+
+    /**
+     * When "add all my shows to Up Next" was switched on: episodes published before it are not
+     * auto-added (the same cutoff a per-show rule's creation time gives).
+     */
+    public static long getAutoAddAllShowsSince() {
+        return prefs.getLong(PREF_AUTO_ADD_ALL_SHOWS_SINCE, 0);
+    }
+
+    public static void setAutoAddAllShowsSince(long timeMillis) {
+        prefs.edit().putLong(PREF_AUTO_ADD_ALL_SHOWS_SINCE, timeMillis).apply();
     }
 
     /**

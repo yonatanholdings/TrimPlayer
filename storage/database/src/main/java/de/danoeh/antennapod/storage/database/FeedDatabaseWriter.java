@@ -12,6 +12,7 @@ import de.danoeh.antennapod.model.feed.FeedItemFilter;
 import de.danoeh.antennapod.model.feed.SortOrder;
 import de.danoeh.antennapod.net.sync.serviceinterface.EpisodeAction;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
+import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import org.greenrobot.eventbus.EventBus;
 
 import java.util.ArrayList;
@@ -258,7 +259,14 @@ public abstract class FeedDatabaseWriter {
      *  auto-fed by this show. Oldest first, so a multi-episode drop lands in
      *  listening order. */
     private static void applyPlaylistAutoRules(long feedId, List<FeedItem> newItems) {
-        java.util.Map<Long, Long> rules = DBReader.getAutoRulesForFeed(feedId);
+        java.util.Map<Long, Long> rules = new java.util.HashMap<>(DBReader.getAutoRulesForFeed(feedId));
+        // "Add all my shows to Up Next": every subscribed show feeds Up Next, whichever way it was
+        // subscribed (app, OPML import, sync), as if it had a rule from when the switch went on.
+        // Listeners who came from the Inbox got no rules from the Inbox migration, so nothing
+        // reached their single queue on its own.
+        if (UserPreferences.isAutoAddAllShowsToQueue()) {
+            rules.putIfAbsent(DBReader.getDefaultPlaylistId(), UserPreferences.getAutoAddAllShowsSince());
+        }
         if (rules.isEmpty()) {
             return;
         }
