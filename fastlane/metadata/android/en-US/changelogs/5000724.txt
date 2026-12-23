@@ -1,0 +1,5 @@
+- See what plays next on the player screen, and why
+- Stop after this episode, right from the player screen
+- Choose what happens when Up Next is finished: keep playing the show, only its downloaded episodes, or stop
+- If a show's next episode can't stream right now, it's passed over instead of stopping playback
+- Feedback is no longer sent twice on a slow connection
